@@ -187,7 +187,10 @@ func step_at(pos: Vector3) -> String:
 
 const WINTER := """
 shader_type sky;
-float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h(vec2 p){ // scramble the two cell numbers as integers
+	uint k = uint(int(p.x) + 9000) * 60013u + uint(int(p.y) + 9000) * 7919u;
+	for (int i = 0; i < 3; i++) { k = (k ^ (k >> 13u)) * 40503u + 12011u; }
+	return float((k >> 7u) & 65535u) / 65535.0; }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
 	return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a*n(p); p = p*2.03 + 7.1; a *= 0.5; } return v; }

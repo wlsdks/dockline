@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Dockline contributors
 """Original soldier, gloved hands and sleeve. The face is fully covered on purpose,
 so the character resembles no real person."""
 import sys, os

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Dockline contributors
 """Modelling helpers. Every shape is built from numbers in this folder: no imported
 meshes, textures, add-ons or Blender sample assets.
 Axes while modelling: +X right, +Y forward (barrel / facing), +Z up, metres."""

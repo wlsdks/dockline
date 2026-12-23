@@ -2,7 +2,7 @@
 
 ![좀비 모드](assets/ui/key_station_zombie.webp)
 
-봇과 함께하는 팀전 FPS. [Godot 4.8](https://godotengine.org)로 만들었고 코드와 모든 에셋이 MIT 라이선스입니다.
+봇과 함께하는 팀전 FPS. [Godot 4.8](https://godotengine.org)로 만들었고 게임 코드와 모든 에셋은 MIT 라이선스입니다. 모델을 만드는 Blender 스크립트(`art/*.py`)만 GPL-3.0-or-later입니다.
 
 ## 실행
 

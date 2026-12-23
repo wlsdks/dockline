@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Dockline contributors
 """Dockyard props. Generic industrial shapes, no real company marks."""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(__file__))

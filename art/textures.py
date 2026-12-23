@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Dockline contributors
 """Tileable surface maps synthesised from filtered random numbers.
 RGBA = normal x, normal y, brightness, roughness. No photographs or scans."""
 import bpy, numpy as np

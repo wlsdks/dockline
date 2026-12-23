@@ -92,10 +92,13 @@ void fragment() {
 	float height = h * pr.z * 0.0016;
 	vec3 px = dFdx(VERTEX);
 	vec3 py = dFdy(VERTEX);
-	vec3 r1 = cross(py, NORMAL);
-	vec3 r2 = cross(NORMAL, px);
-	float det = dot(px, r1);
-	vec3 g = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
-	float fade = clamp(1.0 - length(VERTEX) / 14.0, 0.0, 1.0);
-	NORMAL = normalize(abs(det) * NORMAL - g * fade);
+	// two steps along the surface and how much each one climbs give its slope
+	float xx = dot(px, px), xy = dot(px, py), yy = dot(py, py);
+	float area = xx * yy - xy * xy;
+	if (area > 1e-20) {
+		float hx = dFdx(height), hy = dFdy(height);
+		vec3 slope = (px * (hx * yy - hy * xy) + py * (hy * xx - hx * xy)) / area;
+		float fade = clamp(1.0 - length(VERTEX) / 14.0, 0.0, 1.0);
+		NORMAL = normalize(NORMAL - slope * fade);
+	}
 }

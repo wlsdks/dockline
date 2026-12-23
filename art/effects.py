@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Dockline contributors
 """Effect sprites synthesised from random numbers: smoke, bullet holes, scorch, muzzle flash.
 One 4 x 3 atlas of 256 px cells. RGB = brightness, A = coverage. No photographs."""
 import bpy, numpy as np
