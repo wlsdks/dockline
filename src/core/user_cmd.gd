@@ -15,4 +15,5 @@ var aim := false
 var reload := false
 var use := false
 var seq := -1  ## network play: number of this tick, also seeds the bullet spread
+var build := 0  ## index into Build.KINDS while choosing where to put something up
 var slot := -1  ## inventory index to switch to, -1 = keep

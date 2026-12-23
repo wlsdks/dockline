@@ -414,6 +414,65 @@ def pine():
         finish(obj_from(b), "olive", 0, smooth_angle=20)
 
 
+def barricade():
+    """Waist-high: planks on two trestles, a steel sheet and a few sandbags' worth of weight at the foot."""
+    for x in (-0.78, 0.78):
+        for s in (-1, 1):
+            beam((x, s * 0.17, 0.0), (x, s * 0.03, 0.74), 0.055, "wood", 0.006)
+        finish(box((x, 0, 0.22), (0.05, 0.30, 0.05)), "wood", 0.005, grain=1)
+        finish(box((x, 0.0, 0.725), (0.075, 0.13, 0.05)), "metal", 0.006)
+    for i, (z, tilt, dx) in enumerate(((0.17, 0.6, 0.01), (0.39, -1.1, -0.02), (0.61, 0.8, 0.015))):
+        o = box((0, 0, 0), (1.88, 0.032, 0.175))
+        loops(o, 0, -0.6, -0.2, 0.2, 0.6)
+        o.data.transform(Matrix.Translation((dx, 0.155 - 0.055 * i, z)) @ Matrix.Rotation(math.radians(tilt), 4, "Y"))
+        finish(o, "wood", 0.006, grain=0)
+        for x in (-0.78, 0.78):
+            for d in (-0.045, 0.045):
+                finish(cyl((x + d * 0.4, 0.165 - 0.055 * i, z + d), (x + d * 0.4, 0.178 - 0.055 * i, z + d), 0.011, 8), "metal", 0)
+    # hazard board on the front
+    finish(box((0, 0.186, 0.29), (0.74, 0.012, 0.20)), "metal", 0.004)
+    for k in range(4):
+        x = -0.27 + k * 0.18
+        finish(extrude([(x - 0.07, 0.1925, 0.20), (x - 0.01, 0.1925, 0.20), (x + 0.05, 0.1925, 0.38), (x - 0.01, 0.1925, 0.38)], (0, 0.004, 0)), "paint", 0)
+    # sandbags along the foot, behind
+    for x, y, z, r in ((-0.52, -0.11, 0.075, 4), (0.02, -0.12, 0.075, -3), (0.55, -0.11, 0.075, 2), (-0.24, -0.09, 0.205, -5), (0.30, -0.09, 0.205, 4)):
+        o = box((0, 0, 0), (0.50, 0.20, 0.135))
+        loops(o, 0, -0.17, 0.17)
+        o.data.transform(Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(r), 4, "Z"))
+        finish(o, "cloth", 0.05, 4)
+
+
+def turret():
+    """Tripod and post. The gun is its own model, turning on top."""
+    for k in range(3):
+        a = math.radians(90 + 120 * k)
+        c, s = math.cos(a), math.sin(a)
+        beam((c * 0.05, s * 0.05, 0.52), (c * 0.30, s * 0.30, 0.03), 0.042, "metal", 0.006)
+        beam((c * 0.04, s * 0.04, 0.26), (c * 0.20, s * 0.20, 0.215), 0.022, "steel", 0.003)
+        finish(cyl((c * 0.30, s * 0.30, 0.0), (c * 0.30, s * 0.30, 0.03), 0.055, 20), "rubber", 0.006)
+    finish(cyl((0, 0, 0.20), (0, 0, 0.86), 0.045, 24), "metal", 0.005)
+    finish(cyl((0, 0, 0.50), (0, 0, 0.58), 0.075, 24), "steel_dark", 0.008)
+    finish(cyl((0, 0, 0.80), (0, 0, 0.87), 0.085, 28), "steel_dark", 0.008)
+    finish(box((0.0, -0.13, 0.42), (0.24, 0.15, 0.20)), "olive", 0.012, 3)
+    finish(box((0.0, -0.13, 0.53), (0.25, 0.16, 0.025)), "steel_dark", 0.005)
+    finish(box((0.0, -0.208, 0.43), (0.12, 0.006, 0.05)), "paint", 0.002)
+
+
+def turret_head():
+    """Origin on the axis, at the height of the barrels. Forward is where it shoots."""
+    finish(cyl((0, 0, -0.11), (0, 0, -0.06), 0.075, 28), "steel", 0.005)
+    finish(side([(-0.20, -0.07), (0.14, -0.07), (0.19, -0.03), (0.19, 0.05), (0.13, 0.10), (-0.17, 0.10), (-0.22, 0.06)], 0.20), "olive", 0.012, 3)
+    for x in (-1, 1):
+        finish(side([(-0.14, -0.05), (0.10, -0.05), (0.13, 0.0), (0.10, 0.07), (-0.14, 0.07)], 0.022, x * 0.112), "steel_dark", 0.006)
+        finish(cyl((x * 0.045, 0.17, 0.0), (x * 0.045, 0.50, 0.0), 0.014, 20), "steel_dark", 0.002)
+        finish(cyl((x * 0.045, 0.19, 0.0), (x * 0.045, 0.36, 0.0), 0.024, 20), "metal", 0.003)
+        finish(cyl((x * 0.045, 0.47, 0.0), (x * 0.045, 0.54, 0.0), 0.020, 20), "steel", 0.003)
+    finish(box((0, 0.03, 0.125), (0.07, 0.16, 0.05)), "steel_dark", 0.008)
+    finish(cyl((0, 0.105, 0.128), (0, 0.122, 0.128), 0.019, 20), "light", 0.002)
+    finish(box((0, -0.05, 0.103), (0.15, 0.05, 0.008)), "paint", 0.002)
+    finish(sweep([(0.07, -0.12, -0.06), (0.10, -0.17, -0.18), (0.06, -0.18, -0.32), (0.03, -0.14, -0.40)], 0.05, 0.018), "metal", 0.003)
+
+
 reset()
 n = sys.argv[-1]
 globals()[n]()

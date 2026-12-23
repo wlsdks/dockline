@@ -4,7 +4,7 @@
 |---|---|---|
 | 게임 코드 | 이 저장소 | MIT |
 | 모델과 텍스처를 만드는 Blender 스크립트 (`art/*.py`) | 직접 작성. Blender Python API를 쓰므로 Blender의 안내에 따라 GPL로 공개. 게임 실행에는 쓰이지 않음 | GPL-3.0-or-later ([전문](art/LICENSE)) |
-| 캐릭터, 손, 무기, 부두 소품 모델과 아이콘 (`assets/`) | 직접 작성한 모델링 코드로 생성 (`art/*.py`). 외부 메시, 텍스처, 애드온, Blender 샘플 에셋을 쓰지 않음 | MIT |
+| 캐릭터, 손, 무기, 설치물, 부두 소품 모델과 아이콘 (`assets/`) | 직접 작성한 모델링 코드로 생성 (`art/*.py`). 외부 메시, 텍스처, 애드온, Blender 샘플 에셋을 쓰지 않음 | MIT |
 | 재질, 애니메이션 | 직접 작성 (`src/view/surface.gdshader`, `look.gd`, `soldier_model.gd`) | MIT |
 | 로딩 화면 그림 (`assets/ui/`) | 이 게임의 맵과 병사를 게임 엔진으로 촬영 (`art/keyart.gd`). 글꼴이 찍히지 않도록 맵 글씨는 숨기고 촬영 | MIT |
 | 텍스처, 효과 그림, 물, 하늘 | 난수와 수식으로 생성 (`art/textures.py`, `art/effects.py`, `src/world/*.gdshader`, `arena.gd`). 사진이나 스캔을 쓰지 않음 | MIT |

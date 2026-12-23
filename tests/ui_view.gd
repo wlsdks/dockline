@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the shop, the friends tab, the waiting room and the result screen.
-## godot --path . --script tests/ui_view.gd -- OUT menu|room|result|horde [dock|station]
+## godot --path . --script tests/ui_view.gd -- OUT menu|room|result|horde|boss|works [dock|station]
 
 var main: Main
 var out := ""
@@ -151,6 +151,37 @@ func run() -> void:
 			b.take_damage(99999, g.human, "rifle", "body")
 			await create_timer(0.7).timeout
 			await snap("b_dead")
+		"works":
+			Settings.mode = "zombie"
+			Settings.team_size = 3
+			await main.start_match(7)
+			var g := main.game
+			g.combatants.map(func(c): c.protect_left = 999.0)
+			await create_timer(3.4).timeout
+			var h := g.human
+			var o := Vector3(-14, 0.05, 0)
+			h.spawn(o, -PI / 2, 999.0)
+			main.input.on_spawn(h)
+			for e in [["wall", Vector3(3.2, 0, -1.2), -PI / 2], ["wall", Vector3(3.2, 0, 1.2), -PI / 2], ["turret", Vector3(2.0, 0, -2.6), -PI / 2], ["turret", Vector3(1.6, 0, 2.2), -PI / 2]]:
+				g.add_build(e[0], g.builds.size() + 1, Vector3(o.x, 0, o.z) + e[1], e[2])
+			g.builds[1].hp = 90.0
+			main.input.pitch = -0.12
+			await snap("w_calm")
+			main.input.build = 1
+			main.input.yaw = -PI / 2 + 0.2
+			await snap("w_ghost")
+			main.input.build = 2
+			await snap("w_turret")
+			main.input.build = 0
+			main.input.yaw = -PI / 2
+			for i in 6:
+				var z: Combatant = g.combatants[3 + i]
+				z.primary = "z_walker"
+				z.tough = 5.0
+				g._spawn(z, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(o.x + 6.5 + (i % 2), 0.05, -2.5 + i)), 0.0)
+			for i in 4:
+				await create_timer(0.7).timeout
+				await snap("w_fight%d" % i)
 		"result":
 			Settings.mode = "tdm"
 			await main.start_match(4)

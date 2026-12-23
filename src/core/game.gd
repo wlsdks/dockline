@@ -14,6 +14,10 @@ signal grenade_spawned(g: Grenade)
 signal explosion(pos: Vector3, big: bool)
 signal shock(pos: Vector3)  ## a wave starts running along the ground
 signal shoved(c: Combatant, push: Vector3)
+signal built(b: Build)
+signal unbuilt(b: Build)  ## broken; still in the tree for this one call
+signal build_hurt(b: Build)
+signal turret_shot(b: Build, to: Vector3)
 signal match_event(kind: String, data: Dictionary)
 
 const RESPAWN_TIME := 3.0
@@ -24,6 +28,8 @@ const RING_REACH := 9.0
 const REVIVE_TIME := 3.0
 const REVIVE_REACH := 1.7
 const REVIVE_HP := 50.0
+const START_PARTS := 4
+const BUILD_REACH := 1.6
 const NAMES := ["갈매기", "등대", "밧줄", "파도", "소금", "닻", "안개", "고래", "조개", "뱃고동", "너울", "해무", "방파제", "산호", "돛대", "물때"]
 
 var state: MatchState
@@ -50,6 +56,10 @@ var _special := 0  ## big ones still owed to this wave
 var _boss_due := false
 var _helpers := 0  ## called by the crusher
 var rings: Array[Dictionary] = []  ## shock waves: {pos, r, by, seen}
+var builds: Array[Build] = []
+var parts := START_PARTS  ## shared by the squad, spent on builds
+var _build_id := 0
+var _bot_build_t := 6.0
 var _nav_ok := false
 var _pressure := {}  ## BotBrain -> last time it was cleared to fire at the human
 var _max_pressure := 99
@@ -221,6 +231,7 @@ func _physics_process(dt: float) -> void:
 		var cmd: UserCmd = who.make_cmd(dt)
 		while cmd:  # a guest's ticks can arrive late and then in a bunch
 			_tick_use(c, cmd, dt)
+			_tick_build(c, cmd)
 			c.step(cmd, dt)
 			cmd = who.more() if who is NetSeat else null
 		if not c.alive and state.mode == "tdm" and state.is_live():
@@ -229,6 +240,7 @@ func _physics_process(dt: float) -> void:
 				_respawn(c)
 	if state.mode == "zombie":
 		_tick_horde(dt)
+		_tick_builds(dt)
 	_separate()
 	_tick_rings(dt)
 	for g in grenades.duplicate():
@@ -295,6 +307,9 @@ func slam(by: Combatant) -> void:
 	var p := by.global_position + Combatant.dir_from(by.yaw, 0.0) * 1.3
 	rings.append({pos = p, r = 0.0, by = by, seen = {}})
 	shock.emit(p)
+	for b in builds.duplicate():
+		if b.offset_from(p).length() < 3.0:
+			hit_build(b, 120.0)
 
 
 func _tick_rings(dt: float) -> void:
@@ -347,7 +362,7 @@ func _den() -> Transform3D:
 	for i in 16:
 		var p: Vector3 = arena.patrol[rng.randi() % arena.patrol.size()]
 		var near := INF
-		var seen := 0.0
+		var seen := 2.0 if builds.any(func(b): return b.offset_from(p).length() < 0.8) else 0.0
 		for c in combatants:
 			if c.alive and c.beast and c.global_position.distance_to(p) < 1.6:
 				seen = 2.0  # somebody is standing there
@@ -382,6 +397,125 @@ func resupply() -> void:
 			w.ammo = w.def.mag
 			w.reserve = w.def.reserve
 			w.cancel_reload()
+	for b in builds:
+		b.renew()
+		build_hurt.emit(b)
+
+
+# ---- barricades and turrets
+
+## Where c would put this up right now: {pos, yaw, why}; why is empty when it can be done.
+func build_spot(c: Combatant, kind: String) -> Dictionary:
+	var def: Dictionary = Build.DEFS[kind]
+	var fwd := Combatant.dir_from(c.yaw, 0.0)
+	var p := c.global_position + fwd * BUILD_REACH
+	var out := {pos = p, yaw = c.yaw, why = ""}
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.7, p + Vector3.DOWN * 0.7, Combatant.LAYER_WORLD))
+	if hit.is_empty() or hit.normal.y < 0.97 or not c.grounded():
+		out.why = "평평한 바닥이 필요합니다"
+		return out
+	out.pos = hit.position
+	var size: Vector3 = def.size
+	var q := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(size.x, size.y - 0.1, size.z)
+	q.shape = box
+	q.transform = Transform3D(Basis(Vector3.UP, c.yaw), out.pos + Vector3.UP * (size.y / 2.0 + 0.06))
+	q.collision_mask = Combatant.LAYER_WORLD | Combatant.LAYER_BODY
+	q.exclude = [c.get_rid()]
+	var line := PhysicsRayQueryParameters3D.create(c.global_position + Vector3.UP * 0.5, out.pos + Vector3.UP * 0.5, Combatant.LAYER_WORLD)
+	var taken := not space.intersect_shape(q, 1).is_empty() or not space.intersect_ray(line).is_empty()
+	for o in combatants:  # never on top of someone waiting to be picked up
+		taken = taken or o.lies and not o.alive and o.life > 0 and o.global_position.distance_to(out.pos) < 1.2
+	for side in 2:
+		for t in arena.spawn_points(side):
+			taken = taken or t.origin.distance_to(out.pos) < 1.4
+	if taken:
+		out.why = "자리가 막혀 있습니다"
+	elif builds.reduce(func(n, b): return n + int(b.kind == kind), 0) >= def.most:
+		out.why = "%s는 %d개까지입니다" % [def.name, def.most] if kind == "wall" else "%s은 %d개까지입니다" % [def.name, def.most]
+	elif parts < def.cost:
+		out.why = "자재가 부족합니다"
+	return out
+
+
+static func wave_parts(squad: int) -> int:
+	return 3 + squad / 4
+
+
+## While someone is choosing a spot the trigger puts things up instead of shooting.
+func _tick_build(c: Combatant, cmd: UserCmd) -> void:
+	c.building = clampi(cmd.build, 0, Build.KINDS.size() - 1) if state.mode == "zombie" and c.alive and not c.beast and not c.busy and not c.frozen else 0
+	if c.building == 0:
+		c.build_held = cmd.fire
+		return
+	if cmd.fire and not c.build_held:
+		_raise(c, Build.KINDS[c.building])
+	c.build_held = cmd.fire
+	cmd.fire = false
+	cmd.aim = false
+
+
+func _raise(c: Combatant, kind: String) -> bool:
+	var at := build_spot(c, kind)
+	if at.why != "":
+		return false
+	parts -= Build.DEFS[kind].cost
+	_build_id += 1
+	add_build(kind, _build_id, at.pos, at.yaw)
+	return true
+
+
+func add_build(kind: String, id: int, pos: Vector3, p_yaw: float) -> void:
+	var b := Build.make(kind, id, p_yaw)
+	b.position = pos
+	add_child(b)
+	builds.append(b)
+	built.emit(b)
+
+
+func hit_build(b: Build, amount: float) -> void:
+	b.hp -= amount
+	if b.hp > 0.0:
+		build_hurt.emit(b)
+	else:
+		drop_build(b)
+
+
+func drop_build(b: Build) -> void:
+	builds.erase(b)
+	b.collision_layer = 0
+	unbuilt.emit(b)
+	b.queue_free()
+
+
+## The build standing in the way of someone who wants to go in this direction.
+func build_ahead(c: Combatant, dir: Vector3, reach: float) -> Build:
+	for b in builds:
+		if absf(c.global_position.y - b.global_position.y) > 0.6:
+			continue
+		var d := b.offset_from(c.global_position)
+		d.y = 0.0
+		if d.length() < reach and (d.length() < 0.01 or d.normalized().dot(dir) > 0.55):
+			return b
+	return null
+
+
+func _tick_builds(dt: float) -> void:
+	if state.is_live():
+		for b in builds:
+			if b.kind == "turret" and b.think(self, dt):
+				turret_shot.emit(b, b.target.chest_pos())
+				b.target.take_damage(Build.DAMAGE, null, "turret", "body")
+	if combatants.any(func(c): return c.is_human):
+		return  # what to spend is for people to decide
+	_bot_build_t -= dt
+	if _bot_build_t <= 0.0:
+		_bot_build_t = 3.0
+		var c: Combatant = brains[rng.randi() % brains.size()].c if brains.size() else null
+		if c and c.alive and not c.busy:
+			_raise(c, "turret" if builds.size() % 3 == 2 else "wall")
 
 
 ## move_and_slide can leave bodies slightly inside each other; push them fully apart.
@@ -492,6 +626,11 @@ func _plant_spot(c: Combatant) -> Vector3:
 
 func _on_shot(c: Combatant, from: Vector3, to: Vector3, normal: Vector3, surface: String) -> void:
 	shot.emit(c, from, to, normal, surface)
+	if c.beast:
+		for b in builds:
+			if surface == b.def.surface and b.offset_from(to).length() < 0.08:
+				hit_build(b, c.weapon().def.damage)
+				return
 	if c.weapon().def.kind == "gun":
 		_noise(c, 34.0)
 
@@ -516,6 +655,7 @@ func _on_died(v: Combatant, a: Combatant, weapon: String, zone: String) -> void:
 ## Its fall is worth something to everybody still standing.
 func _boss_down() -> void:
 	state.bosses += 1
+	parts += 2
 	resupply()
 
 
@@ -564,6 +704,7 @@ func _on_state_event(kind: String, data: Dictionary) -> void:
 			_special = {8: 2, 9: 1, 10: 1}.get(data.n, 0)
 			_boss_due = data.n in MatchState.BOSS_WAVES
 		"wave_clear":
+			parts = mini(99, parts + wave_parts(state.squad))
 			resupply()
 			for c in combatants:
 				if not c.beast and not c.alive:

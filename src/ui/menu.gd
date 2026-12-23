@@ -349,7 +349,7 @@ func show_tab(id: String) -> void:
 			_choice("조준점 색", [["초록", "6dffa0"], ["노랑", "ffe14d"], ["하늘", "6fe0ff"], ["분홍", "ff8ad8"], ["하양", "ffffff"]], Settings.cross_color, func(v): Settings.cross_color = v)
 			_choice("화면", [["창", false], ["전체 화면", true]], Settings.fullscreen, func(v): Settings.fullscreen = v)
 		"keys":
-			_rows([["이동", "W A S D"], ["점프", "Space (공중 사격 가능)"], ["앉기", "C 또는 Ctrl"], ["조용히 걷기", "Shift"], ["사격", "왼쪽 클릭"], ["저격 조준경", "오른쪽 클릭"], ["재장전", "R"], ["무기 선택", "1 2 3 4 또는 휠"], ["직전 무기", "Q"], ["설치·해체·일으키기", "E 길게"], ["점수판", "Tab"], ["메뉴", "Esc"]])
+			_rows([["이동", "W A S D"], ["점프", "Space (공중 사격 가능)"], ["앉기", "C 또는 Ctrl"], ["조용히 걷기", "Shift"], ["사격", "왼쪽 클릭"], ["저격 조준경", "오른쪽 클릭"], ["재장전", "R"], ["무기 선택", "1 2 3 4 또는 휠"], ["직전 무기", "Q"], ["설치·해체·일으키기", "E 길게"], ["바리케이드·포탑", "B (좀비 모드)"], ["점수판", "Tab"], ["메뉴", "Esc"]])
 		"record":
 			var d := Career.data
 			var m := maxi(1, int(d.get("matches", 0)))

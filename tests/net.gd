@@ -10,6 +10,11 @@ class Pilot:  ## plays for the person at the keyboard
 	var input: PlayerInput
 	func make_cmd(dt: float) -> UserCmd:
 		var k := input.make_cmd(dt)
+		if input.build and c.alive:
+			k.fire = c.time - floorf(c.time) < 0.5  # keeps trying until there is room
+			k.move = Vector2(0, 0.5)
+			k.yaw = c.yaw + dt
+			return k
 		return brain.make_cmd(dt) if c.alive else k
 	func on_spawn(who: Combatant) -> void:
 		input.on_spawn(who)
@@ -128,6 +133,13 @@ func horde_host(lag: int, loss: float) -> void:
 	ok(guest.alive, "the friend is back (helped up %d times)" % g.combatants.slice(0, 3).reduce(func(n, c): return n + c.defuses, 0))
 	ok(await until(func(): return g.state.round_no == 2 and g.state.is_live() and g.alive_counts()[1] >= 3, 30), "the second wave comes")
 	put("where", g.combatants.map(func(c): return [c.alive, c.primary, c.display_name]))
+	g.parts = 6
+	for c in g.combatants:
+		c.protect_left = maxf(c.protect_left, 25.0) if not c.beast else 0.0
+	var mark := g._build_id
+	ok(await until(func(): return g._build_id > mark, 25), "the friend puts up a barricade")
+	await create_timer(0.6).timeout
+	put("builds", [g.builds.map(func(b): return [b.id, b.kind]), g.parts])
 	await create_timer(2.0).timeout
 	var big: Combatant = g.combatants[-1]
 	big.tough = 400.0
@@ -183,6 +195,10 @@ func horde_guest(lag: int, loss: float) -> void:
 	ok(await until(func(): return g.state.scores[0] == 1 and g.human.alive and g.state.phase == MatchState.Phase.ROUND_END, 90), "and returns when the wave is over")
 	ok(g.human.hp == 100 and g.human.weapons[0].reserve == g.human.weapons[0].def.reserve, "healthy and with full pouches")
 	var there = await take("where", 40)
+	main.input.build = 1
+	var theirs2 = await take("builds", 40)
+	main.input.build = 0
+	ok(theirs2 != null and theirs2[0].size() > 0 and g.builds.map(func(b): return [b.id, b.kind]) == theirs2[0], "the same builds stand on both screens %s" % [theirs2])
 	await create_timer(0.4).timeout
 	var saw := {}
 	var watch_boss := func():

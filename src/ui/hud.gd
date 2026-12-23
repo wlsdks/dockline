@@ -4,6 +4,7 @@ extends Control
 
 var game: Game
 var view: PlayerView
+var works: WorksView
 var feed: Array[Dictionary] = []
 var arcs: Array[Dictionary] = []
 var banner := ""
@@ -443,9 +444,61 @@ func _status(c: Combatant) -> void:
 		return
 	if game.human and c != game.human:
 		Kit.text(self, "관전 중  %s" % c.display_name, Vector2(size.x / 2, size.y - 60), 20, Kit.PAPER, 1)
+	if works:
+		_stock(c, y)
 	_health(c, y)
 	_ammo(c, y)
 	_slots(c, y)
+
+
+## Parts the squad has left, and while building what it costs and how it works.
+func _stock(c: Combatant, y: float) -> void:
+	var r := Rect2(14, y - 150, 172, 34)
+	Kit.panel(self, r, Color(Kit.INK, 0.8), 8)
+	_crate(Vector2(34, y - 133), 9.0, Kit.ACCENT if game.parts > 0 else Kit.MUTED)
+	var x := 52.0 + Kit.text(self, "자재", Vector2(52, y - 127), 14, Kit.MUTED, 0, 600) + 7
+	Kit.text(self, str(game.parts), Vector2(x, y - 126), 20, Kit.PAPER if game.parts > 0 else Kit.DANGER, 0, 800)
+	Kit.panel(self, Rect2(r.end.x - 34, r.position.y + 6, 26, 22), Kit.ACCENT, 5)
+	Kit.text(self, "B", Vector2(r.end.x - 21, y - 128), 14, Kit.INK, 1, 800, false)
+	if c != game.human or c.building == 0 or works.spot.is_empty():
+		return
+	var mid := size / 2
+	var o := Vector2(mid.x, size.y - 116)
+	for i in range(1, Build.KINDS.size()):
+		var def: Dictionary = Build.DEFS[Build.KINDS[i]]
+		var on: bool = i == c.building
+		var b := Rect2(o.x - 204 + (i - 1) * 208, o.y, 200, 54)
+		Kit.panel(self, b, Color(Kit.ACCENT, 0.96) if on else Color(Kit.INK, 0.8), 10)
+		Kit.text(self, def.name, b.position + Vector2(16, 24), 18, Kit.INK if on else Kit.PAPER, 0, 800, not on)
+		Kit.text(self, "자재 %d" % def.cost, b.position + Vector2(16, 44), 14, Color(Kit.INK, 0.75) if on else (Kit.MUTED if game.parts >= def.cost else Kit.DANGER), 0, 700, not on)
+		for k in def.cost:
+			_crate(Vector2(b.end.x - 22 - k * 22, b.position.y + 27), 8.0, Kit.INK if on else Kit.MUTED)
+	var why: String = works.spot.why
+	var line := why if why != "" else "왼쪽 클릭 설치  ·  B 바꾸기  ·  오른쪽 클릭 그만두기"
+	var lw := Kit.width(line, 16) + 32
+	Kit.panel(self, Rect2(o.x - lw / 2, o.y - 36, lw, 30), Color(Kit.INK, 0.85), 7)
+	Kit.text(self, line, Vector2(o.x, o.y - 14), 16, Kit.PAPER if why == "" else Kit.DANGER, 1, 700)
+
+
+func _crate(p: Vector2, r: float, col: Color) -> void:
+	draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2), col, false, 2.0)
+	draw_line(p + Vector2(-r, r), p + Vector2(r, -r), col, 2.0, true)
+
+
+## How much the nearby builds can still take, and what a turret has left to fire.
+func _builds() -> void:
+	for b in game.builds:
+		var at := b.global_position + Vector3.UP * (1.05 if b.kind == "wall" else 1.4)
+		var far := view.cam.global_position.distance_to(at)
+		if far > 11.0 or view.cam.is_position_behind(at) or (b.hp >= b.def.hp and b.kind == "wall"):
+			continue
+		var a := clampf((11.0 - far) / 3.0, 0.0, 1.0)
+		var p := view.cam.unproject_position(at)
+		var k := clampf(b.hp / float(b.def.hp), 0.0, 1.0)
+		draw_rect(Rect2(p - Vector2(34, 3), Vector2(68, 6)), Color(0, 0, 0, 0.6 * a))
+		draw_rect(Rect2(p - Vector2(33, 2), Vector2(66 * k, 4)), Color(hp_color(k * 100.0), a))
+		if b.kind == "turret":
+			Kit.text(self, str(b.ammo) if b.ammo > 0 else "탄약 없음", p - Vector2(0, 9), 13, Color(Kit.PAPER if b.ammo > 20 else Kit.DANGER, a), 1, 700)
 
 
 func _tally(p: Vector2) -> void:
@@ -640,6 +693,7 @@ func _dead_note(c: Combatant) -> void:
 func _objective(c: Combatant, mid: Vector2) -> void:
 	var st := game.state
 	if st.mode == "zombie":
+		_builds()
 		_fallen(c)
 	elif st.mode != "bomb":
 		return

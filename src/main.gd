@@ -29,6 +29,7 @@ var _abort := false
 const VOICE := {"z_brute": 0.64, "z_runner": 1.27, "z_boss": 0.42}  ## pitch of throats
 var _groan := 2.0
 var boss_view: BossView
+var works_view: WorksView
 
 
 func _ready() -> void:
@@ -246,9 +247,16 @@ func run_plan(plan: Dictionary) -> void:
 		boss_view.fx = fx
 		boss_view.sfx = sfx
 		add_child(boss_view)
+		works_view = WorksView.new()
+		works_view.game = game
+		works_view.fx = fx
+		works_view.sfx = sfx
+		add_child(works_view)
+	input.can_build = plan.mode == "zombie"
 	hud = Hud.new()
 	hud.game = game
 	hud.view = view
+	hud.works = works_view
 	_ui.add_child(hud)
 	_ui.move_child(hud, 0)
 	hud.visible = false
@@ -332,6 +340,9 @@ func _warm_up() -> void:
 	fx.impact(p, Vector3.UP, "snow")
 	if boss_view:
 		boss_view.warm(p, true)
+		works_view.warm(p, true)
+		for kind in Build.DEFS:
+			props.add_child(WorksView._model(kind))
 		models[game.combatants[-1]].set_process(false)
 		models[game.combatants[-1]].visible = true
 		models[game.combatants[-1]].global_position = p
@@ -344,6 +355,7 @@ func _warm_up() -> void:
 	await _frames(10)
 	if boss_view:
 		boss_view.warm(p, false)
+		works_view.warm(p, false)
 		models[game.combatants[-1]].set_process(true)
 		models[game.combatants[-1]].visible = false
 		models[game.combatants[-1]].position = Vector3.ZERO
@@ -352,7 +364,7 @@ func _warm_up() -> void:
 
 
 func _clear() -> void:
-	for n in [game, view, hud, fx, _bomb, results, boss_view]:
+	for n in [game, view, hud, fx, _bomb, results, boss_view, works_view]:
 		if is_instance_valid(n):
 			n.queue_free()
 	game = null
@@ -362,6 +374,7 @@ func _clear() -> void:
 	fx = null
 	_bomb = null
 	boss_view = null
+	works_view = null
 	models = {}
 	input.who = null
 
@@ -495,7 +508,7 @@ func _after_results() -> void:
 
 func _announce_round() -> void:
 	if game.state.mode == "zombie":
-		hud.say("좀비 모드", "동료와 함께 %d웨이브를 버티세요" % MatchState.WAVES)
+		hud.say("좀비 모드", "동료와 함께 %d웨이브를 버티세요 · B로 바리케이드 설치" % MatchState.WAVES)
 		return
 	if game.state.mode == "tdm":
 		hud.say("팀 데스매치", "먼저 %d킬을 달성하는 팀이 승리합니다" % game.state.kill_target)
@@ -570,7 +583,7 @@ func _on_killed(v: Combatant, a: Combatant, weapon: String, zone: String) -> voi
 		sfx.at("zdie", v.global_position + Vector3.UP * 1.5, -2.0, VOICE.get(v.primary, 1.0))
 	models[v].on_death(v.global_position - a.global_position if a and a != v else Vector3.ZERO, zone, weapon in ["grenade", "bomb"])
 	if v.primary == "z_boss":
-		hud.say("파쇄자 처치", "전원의 체력과 탄약을 채웠습니다", 3.5, Kit.GOOD)
+		hud.say("파쇄자 처치", "전원 회복 · 자재 +2", 3.5, Kit.GOOD)
 		sfx.ui("win", -7.0)
 		sfx.at("roar", v.global_position + Vector3.UP * 2.0, 8.0, 0.7)
 	hud.add_kill(v, a, weapon, zone)
@@ -625,7 +638,7 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			hud.say("마지막 웨이브" if last else "웨이브 %d" % data.n, "파쇄자가 깨어났습니다" if data.n in MatchState.BOSS_WAVES else "거구가 나타났습니다" if data.n == 8 else ("질주자가 섞여 있습니다" if data.n == 3 else "감염자 %d" % data.count), 2.8, Kit.DANGER if data.n in MatchState.BOSS_WAVES else Kit.ROT)
 			sfx.ui("wave", 0.0)
 		"wave_clear":
-			hud.say("웨이브 %d 완료" % data.n, "체력과 탄약을 채웠습니다. %d초 뒤 다시 몰려옵니다" % int(MatchState.REST_TIME), 4.0, Kit.GOOD)
+			hud.say("웨이브 %d 완료" % data.n, "회복 완료 · 자재 +%d · %d초 뒤 다시 몰려옵니다" % [Game.wave_parts(game.state.squad), int(MatchState.REST_TIME)], 4.0, Kit.GOOD)
 			sfx.ui("win", -9.0)
 		"bomb_planted":
 			_bomb = Node3D.new()

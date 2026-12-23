@@ -27,6 +27,7 @@ var _punch := Vector2.ZERO
 var _swing_t := 9.0
 var _swing_n := 0
 var _throw_t := 9.0
+var _stow := 0.0  ## 1 while the hands are choosing where to build
 var _feed := 0.0  ## 1 while shells are being loaded one by one
 var _gun_parts: Array = []
 var _pin_hand: Node3D
@@ -224,7 +225,8 @@ func _update_hands(t: Combatant, dt: float) -> void:
 		cam.rotation.z += Motion.knock(u) * 0.006
 		cam.rotation.x += Motion.knock(u) * 0.004
 	_update_work(t, dt)
-	raise = maxf(raise, _work_k)
+	_stow = move_toward(_stow, float(t.building > 0), dt * 6.0)
+	raise = maxf(raise, maxf(_work_k, smoothstep(0.0, 1.0, _stow) * 0.7))
 	var act := Transform3D.IDENTITY
 	if w.id == "knife":
 		rot += Vector3(0.42, 0.10, 0.0)  # fist up, forearm rising from below

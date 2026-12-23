@@ -74,6 +74,8 @@ var last_attacker: Combatant
 var last_hurt_time := -100.0
 var hurt_through_wall := false  ## the latest hit had gone through cover
 var time := 0.0
+var building := 0  ## index into Build.KINDS while choosing a spot; weapons are down
+var build_held := false
 var beast := false  ## one of the infected: claws instead of weapons
 var tough := 1.0  ## divides damage taken, so health always runs from 0 to 100
 var bulk := 1.0  ## size of the body, and of what bullets can hit
@@ -176,6 +178,7 @@ func spawn(pos: Vector3, p_yaw: float, protection: float) -> void:
 	scoped = false
 	busy = false
 	throw_t = -1.0
+	building = 0
 	stunt = Stunt.NONE
 	stunt_t = 0.0
 	air_at = -9.0
@@ -491,5 +494,6 @@ func fall() -> void:
 	scoped = false
 	busy = false
 	throw_t = -1.0
+	building = 0
 	stunt = Stunt.NONE
 	_set_solid(false)

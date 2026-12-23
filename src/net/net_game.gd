@@ -62,6 +62,7 @@ func _physics_process(dt: float) -> void:
 	var raw := Wire.cmd(c, human.life, maxf(0.0, _seen))
 	c = Wire.read_cmd(raw, 0)[0]  # play exactly what the host will read
 	_tick_use(human, c, dt)
+	_tick_build(human, c)
 	human.step(c, dt)
 	_trail[_seq] = [human.global_position, human.current, human.weapon().ammo, human.weapon().reserve]
 	_trail.erase(_seq - 240)
@@ -73,6 +74,10 @@ func _physics_process(dt: float) -> void:
 
 func _finish_use(c: Combatant, _what: String) -> void:
 	use_progress[c] = 1.0  # done, waiting for the host to agree
+
+
+func _raise(_c: Combatant, _kind: String) -> bool:
+	return false  # the host does it
 
 
 func _on_grenade(_c: Combatant, _from: Vector3, _vel: Vector3) -> void:
@@ -92,6 +97,7 @@ func _on_snapshot(b: PackedByteArray) -> void:
 		state.clock = s.clock
 		state.scores = [s.s0, s.s1]
 		state.fuse = s.fuse
+		parts = s.parts
 	if human:
 		_correct(s.rows[combatants.find(human)], s.ack)
 
@@ -218,6 +224,7 @@ const SHAPES := {
 	"pierced": [TYPE_INT, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_STRING], "sound": [TYPE_INT, TYPE_STRING],
 	"hurt": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_FLOAT], "die": [TYPE_INT, TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_BOOL],
 	"spawn": [TYPE_INT, TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT, TYPE_FLOAT, TYPE_STRING], "nade": [TYPE_INT, TYPE_VECTOR3, TYPE_VECTOR3],
+	"build": [TYPE_STRING, TYPE_INT, TYPE_VECTOR3, TYPE_FLOAT], "bhurt": [TYPE_STRING, TYPE_INT, TYPE_FLOAT], "unbuild": [TYPE_STRING, TYPE_INT], "tshot": [TYPE_STRING, TYPE_INT, TYPE_VECTOR3, TYPE_INT],
 	"boom": [TYPE_VECTOR3, TYPE_BOOL], "shock": [TYPE_VECTOR3], "shove": [TYPE_INT, TYPE_VECTOR3], "stats": [TYPE_ARRAY], "state": [TYPE_STRING, TYPE_DICTIONARY, TYPE_ARRAY],
 }
 const SOUNDS := ["jump", "land", "step", "scope", "empty", "pin", "throw", "mag_out", "mag_in", "bolt", "shell", "pump", "bolt_open", "bolt_close", "keypad", "draw", "snarl"]
@@ -240,9 +247,13 @@ func _ok(e) -> bool:
 		return false
 	match e[0]:
 		"hurt", "die":
-			return e[2] < combatants.size() and (e[0] == "hurt" or e[3] == "bomb" or WeaponDefs.known(e[3]))
+			return e[2] < combatants.size() and (e[0] == "hurt" or e[3] in ["bomb", "turret"] or WeaponDefs.known(e[3]))
 		"spawn":
 			return WeaponDefs.CLAWS.has(e[6]) if combatants[e[1]].beast else e[6] in WeaponDefs.PRIMARIES
+		"build":
+			return Build.DEFS.has(e[1]) and e[3].is_finite() and is_finite(e[4]) and builds.size() < 40 and _build(e[2]) == null
+		"bhurt", "unbuild", "tshot":
+			return _build(e[2]) != null
 		"sound":
 			return e[2] in SOUNDS
 		"state":
@@ -250,6 +261,13 @@ func _ok(e) -> bool:
 		"stats":
 			return e[1].size() == combatants.size() and e[1].all(func(r): return r is PackedInt32Array and r.size() == 10)
 	return true
+
+
+func _build(id: int) -> Build:
+	for b in builds:
+		if b.id == id:
+			return b
+	return null
 
 
 func _on_events(list: Array) -> void:
@@ -312,6 +330,19 @@ func _play(e: Array) -> void:
 				if not e[2] and g.global_position.distance_to(e[1]) < 2.0:
 					_drop(g)
 			explosion.emit(e[1], e[2])
+		"build":
+			add_build(e[1], e[2], e[3], e[4])
+		"bhurt":
+			_build(e[2]).hp = e[3]
+			build_hurt.emit(_build(e[2]))
+		"unbuild":
+			drop_build(_build(e[2]))
+		"tshot":
+			var b := _build(e[2])
+			var d: Vector3 = e[3] - b.gun_pos()
+			b.aim = atan2(-d.x, -d.z)
+			b.ammo = e[4]
+			turret_shot.emit(b, e[3])
 		"shock":
 			rings.append({pos = e[1], r = 0.0, by = null, seen = {}})
 			shock.emit(e[1])

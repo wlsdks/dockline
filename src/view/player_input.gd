@@ -15,6 +15,9 @@ var next_primary := "rifle"
 var who: Combatant
 var only_device := -1  ## tests: ignore the real mouse and keyboard
 
+var can_build := false  ## zombie mode
+var build := 0  ## index into Build.KINDS
+
 var _fire := false
 var _fire_latch := false
 var _aim_latch := false
@@ -44,12 +47,14 @@ func on_spawn(c: Combatant) -> void:
 	yaw = c.yaw
 	pitch = 0.0
 	_slot = -1
+	build = 0
 	_fire_latch = false
 	_aim_latch = false
 	_last_slot = 1
 
 
 func release_all() -> void:
+	build = 0
 	_fire = false
 	_fire_latch = false
 	_aim_latch = false
@@ -81,7 +86,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.pressed:
 				_fire_latch = true
 		elif b == MOUSE_BUTTON_RIGHT:
-			if e.pressed:
+			if e.pressed and build:
+				_put_away()
+			elif e.pressed:
 				_aim_latch = true
 			else:
 				_fire = _fire and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -93,17 +100,36 @@ func _unhandled_input(e: InputEvent) -> void:
 			_select(k - KEY_1)
 		elif k == KEY_Q:
 			_select(_last_slot)
+		elif k == KEY_B and can_build and who and who.alive:
+			if build == Build.KINDS.size() - 1:
+				_put_away()
+			else:
+				build += 1
+				_fire = false
+				_fire_latch = false
 		elif k == KEY_SPACE:
 			_jump_latch = true
 
 
+## Back to the weapon; a trigger still held down must be pressed again.
+func _put_away() -> void:
+	build = 0
+	_fire = false
+	_fire_latch = false
+
+
 func _select(i: int) -> void:
+	if build:
+		_put_away()
 	if who and who.alive and i != who.current:
 		_last_slot = who.current
 		_slot = i
 
 
 func _cycle(d: int) -> void:
+	if build:  # the wheel goes through what can be built
+		build = wrapi(build + d, 1, Build.KINDS.size())
+		return
 	var i := who.current
 	for n in 4:
 		i = posmod(i + d, 4)
@@ -136,6 +162,7 @@ func make_cmd(_dt: float) -> UserCmd:
 		c.fire = _fire or _fire_latch
 		c.aim = _aim_latch
 		c.slot = _slot
+		c.build = build
 	_fire_latch = false
 	_aim_latch = false
 	_jump_latch = false

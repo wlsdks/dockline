@@ -121,11 +121,14 @@ func _finish_rush(quick: float) -> void:
 ## Wide enough a path for the shoulders, all the way to the target.
 func _clear(d: Vector3) -> bool:
 	var space := c.get_world_3d().direct_space_state
+	var through: Array[RID] = []  # barricades do not stop it
+	for b in game.builds:
+		through.append(b.get_rid())
 	var side := d.normalized().cross(Vector3.UP) * 0.42
 	for off in [side, -side]:
 		for h in [0.45, 1.5]:
 			var from: Vector3 = c.global_position + off + Vector3.UP * h
-			var q := PhysicsRayQueryParameters3D.create(from, from + d, Combatant.LAYER_WORLD)
+			var q := PhysicsRayQueryParameters3D.create(from, from + d, Combatant.LAYER_WORLD, through)
 			if not space.intersect_ray(q).is_empty():
 				return false
 	return true
@@ -146,6 +149,10 @@ func _at_wall() -> bool:
 func _trample() -> void:
 	var ahead := Combatant.dir_from(_aim, 0.0)
 	var right := ahead.cross(Vector3.UP)
+	for b in game.builds.duplicate():
+		var to: Vector3 = b.offset_from(c.global_position)
+		if to.length() < 1.0 and to.dot(ahead) > -0.2:
+			game.hit_build(b, 9999.0)
 	for o in game.combatants:
 		if o == c or not o.alive or _struck.has(o):
 			continue

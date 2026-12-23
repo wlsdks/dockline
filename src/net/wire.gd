@@ -4,7 +4,7 @@ extends RefCounted
 ## length-checked before reading; only the host's own packets carry Variants, and those
 ## can never contain objects.
 
-const VERSION := 4
+const VERSION := 5
 const PORT := 47615
 const PORTS := 4
 const CMD_SIZE := 24
@@ -133,7 +133,7 @@ static func cmd(c: UserCmd, life: int, seen: float) -> PackedByteArray:
 	s.put_float(c.pitch)
 	s.put_half(c.absorb)
 	s.put_8(c.slot)
-	s.put_u8(0)
+	s.put_u8(c.build)
 	s.put_float(seen)
 	return s.data_array
 
@@ -155,6 +155,7 @@ static func read_cmd(b: PackedByteArray, at: int) -> Array:
 	c.pitch = b.decode_float(at + 12)
 	c.absorb = b.decode_half(at + 16)
 	c.slot = b.decode_s8(at + 18)
+	c.build = mini(b[at + 19], Build.KINDS.size() - 1)
 	var seen := b.decode_float(at + 20)
 	if not (is_finite(c.yaw) and is_finite(c.pitch) and is_finite(c.absorb) and is_finite(seen)) or absf(c.yaw) > 10.0:
 		return []
@@ -187,6 +188,7 @@ static func snap(game: Game) -> PackedByteArray:
 	s.put_u8(st.attackers)
 	s.put_u8(int(st.bomb_planted))
 	s.put_float(st.fuse)
+	s.put_u8(clampi(game.parts, 0, 255))
 	s.put_u8(game.combatants.size())
 	for c in game.combatants:
 		var w := c.weapon()
@@ -213,14 +215,14 @@ static func snap(game: Game) -> PackedByteArray:
 	return s.data_array
 
 
-const SNAP_HEAD := 19
+const SNAP_HEAD := 20
 
 
 ## b = [SNAP, u32 ack, snap()...]
 static func read_snap(b: PackedByteArray, count: int) -> Dictionary:
 	if b.size() != 5 + SNAP_HEAD + count * ROW_SIZE or b[5 + SNAP_HEAD - 1] != count:
 		return {}
-	var out := {ack = b.decode_u32(1), tick = b.decode_u32(5), phase = mini(b[9], 3), clock = b.decode_float(10), s0 = b[14], s1 = b[15], round = b[16], attackers = b[17] & 1, planted = b[18] == 1, fuse = b.decode_float(19), rows = []}
+	var out := {ack = b.decode_u32(1), tick = b.decode_u32(5), phase = mini(b[9], 3), clock = b.decode_float(10), s0 = b[14], s1 = b[15], round = b[16], attackers = b[17] & 1, planted = b[18] == 1, fuse = b.decode_float(19), parts = b[23], rows = []}
 	for i in count:
 		var a := 5 + SNAP_HEAD + i * ROW_SIZE
 		var r := {life = b[a], flags = b[a + 1], pos = Vector3(b.decode_float(a + 2), b.decode_float(a + 6), b.decode_float(a + 10)),

@@ -120,6 +120,7 @@ func make_cmd(dt: float) -> UserCmd:
 	_clear_lane(cmd)
 	if game.state.mode == "zombie":
 		_dodge(cmd)
+		_hop(cmd)
 	cmd.yaw = _yaw
 	cmd.pitch = _pitch
 	return cmd
@@ -414,6 +415,17 @@ func _dodge(cmd: UserCmd) -> void:
 	cmd.use = false
 	cmd.crouch = false
 	cmd.move = Vector2(out.x, -out.z)
+
+
+## Over a barricade in the way, as people do.
+func _hop(cmd: UserCmd) -> void:
+	if game.builds.is_empty() or cmd.move.length() < 0.2 or cmd.use:
+		return
+	var way := Basis(Vector3.UP, _yaw) * Vector3(cmd.move.x, 0, -cmd.move.y)
+	if game.build_ahead(c, way.normalized(), 0.8):
+		cmd.jump = true
+		cmd.crouch = false
+		cmd.walk = false
 
 
 func _notices(what: Variant) -> bool:

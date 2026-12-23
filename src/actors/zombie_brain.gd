@@ -28,6 +28,7 @@ func make_cmd(dt: float) -> UserCmd:
 		cmd.pitch = _pitch
 		return cmd
 	cmd.yaw = _yaw
+	var facing := Vector2(_yaw, _pitch)
 	if target == null:
 		return cmd
 	var d := target.global_position - c.global_position
@@ -48,9 +49,29 @@ func make_cmd(dt: float) -> UserCmd:
 			_turn_to(target.chest_pos(), dt, 6.0)
 			_walk(cmd, d)
 			cmd.jump = rng.randf() < 0.05
+	if not (_sees and dist < REACH and absf(up) < 1.7):
+		_break_through(cmd, dt, facing)
 	cmd.yaw = _yaw
 	cmd.pitch = _pitch
 	return cmd
+
+
+## Whatever the squad has put in the way gets clawed down.
+func _break_through(cmd: UserCmd, dt: float, facing: Vector2) -> void:
+	if game.builds.is_empty():
+		return
+	var way := Basis(Vector3.UP, _yaw) * Vector3(cmd.move.x, 0, -cmd.move.y)
+	var b: Build = game.build_ahead(c, way.normalized(), 0.75) if way.length() > 0.1 else null
+	if b == null:
+		return
+	var at := c.global_position + b.offset_from(c.global_position)
+	_yaw = facing.x  # forget the turn towards the survivor behind it
+	_pitch = facing.y
+	_turn_to(Vector3(at.x, b.global_position.y + 0.4, at.z) + (b.global_position - at).normalized() * 0.1, dt, 8.0)
+	cmd.fire = true
+	cmd.jump = false
+	cmd.move = Vector2.ZERO
+	_stuck = 0.0
 
 
 func _walk(cmd: UserCmd, d: Vector3) -> void:

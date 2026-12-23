@@ -27,6 +27,7 @@ func _run() -> void:
 			_arms()
 			_shop()
 			_wire()
+			await _builds()
 		elif part.begins_with("world"):
 			await _world(part.get_slice(":", 1) if ":" in part else "dock")
 		else:
@@ -367,6 +368,90 @@ func _world(map := "dock") -> void:
 	await process_frame
 
 
+## Barricades and turrets, on a real map with one soldier and one of the infected.
+func _builds() -> void:
+	print("[builds]")
+	var g := Game.new()
+	g.map_id = "dock"
+	root.add_child(g)
+	g.setup("zombie", 1, 1, null, 5)
+	g.paused = true
+	await physics_frame
+	await physics_frame
+	var a: Combatant = g.combatants[0]
+	var z: Combatant = g.combatants[1]
+	z.primary = "z_walker"
+	a.spawn(Vector3(-14, 0.02, 0), -PI / 2, 0.0)
+	var u := UserCmd.new()
+	u.yaw = a.yaw
+	for i in 20:
+		a.step(u, 1.0 / 60)
+		await physics_frame
+	g.state.phase = MatchState.Phase.LIVE
+	var shots := [0]
+	a.shot.connect(func(_c, _f, _t, _n, _s): shots[0] += 1)
+	for i in 30:  # the button stays down: one barricade, not thirty, and no shooting
+		u.build = 1
+		u.fire = true
+		g._tick_build(a, u)
+		a.step(u, 1.0 / 60)
+		await physics_frame
+	ok(g.builds.size() == 1 and g.parts == Game.START_PARTS - 1 and shots[0] == 0, "one press puts up one barricade and fires nothing")
+	ok(g.build_spot(a, "wall").why != "", "nothing goes up inside something else")
+	var wall := g.builds[0]
+	# it stops walking, and a jump clears it
+	u = UserCmd.new()
+	u.yaw = a.yaw
+	u.move = Vector2(0, 1)
+	for i in 60:
+		a.step(u, 1.0 / 60)
+		await physics_frame
+	var held := a.global_position.x < wall.global_position.x
+	u.jump = true
+	for i in 45:
+		a.step(u, 1.0 / 60)
+		u.jump = false
+		await physics_frame
+	ok(held and a.global_position.x > wall.global_position.x + 0.5, "a barricade stops walking but not jumping")
+	# the infected breaks it to get at him
+	z.spawn(wall.global_position + Vector3(-3, 0.02, 0), -PI / 2, 0.0)
+	a.spawn(wall.global_position + Vector3(4, 0.02, 0), PI / 2, 0.0)
+	wall.hp = 40.0
+	var brain: ZombieBrain = g.controllers[z]
+	var t := 0
+	while g.builds.size() and t < 900:
+		z.step(brain.make_cmd(1.0 / 60), 1.0 / 60)
+		t += 1
+		await physics_frame
+	ok(g.builds.is_empty() and t > 60, "the infected claw a barricade down (%d ticks)" % t)
+	# a turret finds it, hits it, and runs dry
+	g.parts = 2
+	ok(g.build_spot(a, "turret").why != "", "nothing is built on credit")
+	g.parts = 3
+	a.spawn(Vector3(-14, 0.02, 0), -PI / 2, 0.0)
+	for i in 5:
+		a.step(UserCmd.new(), 1.0 / 60)
+		await physics_frame
+	ok(g._raise(a, "turret") and g.parts == 0, "a turret goes up")
+	await physics_frame
+	z.spawn(g.builds[0].global_position + Vector3(3.5, 0.02, 0), 0.0, 0.0)
+	z.tough = 1.0
+	g.state.scores[1] = 9
+	await physics_frame
+	for i in 200:
+		g._tick_builds(1.0 / 60)
+	ok(not z.alive and g.builds[0].ammo < Build.ROUNDS, "a turret brings one of them down (%s hp, %d rounds left, target %s)" % [z.hp, g.builds[0].ammo, g.builds[0].target])
+	g.builds[0].ammo = 0
+	z.spawn(z.global_position, 0.0, 0.0)
+	for i in 100:
+		g._tick_builds(1.0 / 60)
+	ok(z.alive, "an empty turret is silent")
+	g.resupply()
+	ok(g.builds[0].ammo == Build.ROUNDS, "the rest between waves refills it")
+	g.free()
+	await process_frame
+
+
 func _shop() -> void:
 	print("[shop]")
 	Shop.read(null)
@@ -409,10 +494,11 @@ func _wire() -> void:
 	u.pitch = 0.4
 	u.fire = true
 	u.slot = 3
+	u.build = 2
 	var raw := Wire.cmd(u, 9, 123.5)
 	ok(raw.size() == Wire.CMD_SIZE, "command size")
 	var e: Array = Wire.read_cmds(Wire.cmds([raw, raw]))[1]
-	ok(e[0].seq == 77 and e[0].fire and not e[0].jump and e[0].slot == 3 and absf(e[0].yaw + 2.5) < 0.001 and e[0].move.x == -1.0 and e[1] == 9 and e[2] == 123.5, "commands survive the trip")
+	ok(e[0].seq == 77 and e[0].fire and not e[0].jump and e[0].slot == 3 and e[0].build == 2 and absf(e[0].yaw + 2.5) < 0.001 and e[0].move.x == -1.0 and e[1] == 9 and e[2] == 123.5, "commands survive the trip")
 	u.yaw = NAN
 	ok(Wire.read_cmds(Wire.cmds([Wire.cmd(u, 1, 0.0)])).is_empty(), "impossible numbers are refused")
 	var r := RandomNumberGenerator.new()
@@ -462,7 +548,7 @@ func _sim(mode: String, sd: int, level: int) -> void:
 	root.add_child(g)
 	g.setup(mode, 5, level, null, sd)
 	g.start()
-	var st := {shots = 0, hits = 0, wall = 0, kills = 0, head = 0, nades = 0, plants = 0, defuses = 0, booms = 0, oob = 0, stuck = 0, overlap = 0, friendly = 0, close = 0, unready = 0, helped = 0, boss = [], rushes = 0, dazed = 0, slams = 0, trodden = 0, born = {}, waves = [], rounds = []}
+	var st := {built = 0, broken = 0, turret = 0, shots = 0, hits = 0, wall = 0, kills = 0, head = 0, nades = 0, plants = 0, defuses = 0, booms = 0, oob = 0, stuck = 0, overlap = 0, friendly = 0, close = 0, unready = 0, helped = 0, boss = [], rushes = 0, dazed = 0, slams = 0, trodden = 0, born = {}, waves = [], rounds = []}
 	var by := {}
 	g.shot.connect(func(_c, _f, _t, _n, _s): st.shots += 1)
 	g.hurt.connect(func(v, _a, _d, _z):
@@ -474,6 +560,9 @@ func _sim(mode: String, sd: int, level: int) -> void:
 		by[w] = by.get(w, 0) + 1
 		if z == "head":
 			st.head += 1)
+	g.built.connect(func(_b): st.built += 1)
+	g.unbuilt.connect(func(_b): st.broken += 1)
+	g.turret_shot.connect(func(_b, _t): st.turret += 1)
 	g.grenade_spawned.connect(func(_g): st.nades += 1)
 	g.hurt.connect(func(v, a, _d, _z):
 		if v.beast and a and a.beast or a and not a.beast and not v.beast and a != v:
@@ -570,6 +659,7 @@ func _sim(mode: String, sd: int, level: int) -> void:
 	if mode == "zombie":
 		ok(g.state.scores[0] >= 3 and g.state.winner == (0 if g.state.scores[0] == MatchState.WAVES else 1), "the squad gets somewhere, and the outcome fits (%d waves)" % g.state.scores[0])
 		ok(st.friendly == 0 and st.close == 0, "nobody hurts their own side, and none of the infected appears close by")
+		ok(st.built > 3 and st.broken > 0 and st.turret > 50, "barricades go up and come down, turrets fire (%d, %d, %d)" % [st.built, st.broken, st.turret])
 		ok(st.helped > 0, "bots pick up fallen team-mates (%d)" % st.helped)
 		ok(g.state.scores[0] < 5 or st.born.get("z_boss", 0) >= 1 and st.rushes > 0 and st.slams > 0, "the crusher shows up and uses its moves")
 		ok(st.unready == 0, "after a wave everyone is back, healed and resupplied")
